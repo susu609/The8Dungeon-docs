@@ -12,6 +12,7 @@ STUBS = {
     "net.minecraft.network.chat.Component": """
         public record Component(String key) {
             public static Component translatable(String key) { return new Component(key); }
+            public static Component literal(String text) { return new Component("$literal:" + text); }
         }""",
     "net.minecraft.network.chat.CommonComponents": """
         public class CommonComponents {
@@ -35,9 +36,28 @@ STUBS = {
             }
             public Button build() { return this; }
         }""",
+    "net.minecraft.resources.ResourceLocation": """
+        public record ResourceLocation(String namespace, String path) {
+            public ResourceLocation(String id) { this(id.contains(":") ? id.split(":",2)[0] : "minecraft", id.contains(":") ? id.split(":",2)[1] : id); }
+            @Override public String toString() { return namespace + ":" + path; }
+        }""",
     "net.minecraft.client.gui.GuiGraphics": """
         import net.minecraft.network.chat.Component;
+        import net.minecraft.resources.ResourceLocation;
         public class GuiGraphics {
+            public void fill(int x1,int y1,int x2,int y2,int color) {
+                System.out.printf("fill\\t%d\\t%d\\t%d\\t%d\\t%d%n",x1,y1,x2,y2,color);
+            }
+            public void blit(ResourceLocation id,int x,int y,int w,int h,float u,float v,int uw,int vh,int tw,int th) {
+                System.out.printf(java.util.Locale.ROOT,"blit\\t%s\\t%d\\t%d\\t%d\\t%d\\t%s\\t%s\\t%d\\t%d\\t%d\\t%d%n",id,x,y,w,h,u,v,uw,vh,tw,th);
+            }
+            public void blit(ResourceLocation id,int x,int y,float u,float v,int w,int h,int tw,int th) {
+                blit(id,x,y,w,h,u,v,w,h,tw,th);
+            }
+            public void enableScissor(int x1,int y1,int x2,int y2) {
+                System.out.printf("scissor\\t%d\\t%d\\t%d\\t%d%n",x1,y1,x2,y2);
+            }
+            public void disableScissor() { System.out.println("unscissor"); }
             public void drawCenteredString(Object f, Component c, int x, int y, int color) {
                 System.out.printf("center\\t%s\\t%d\\t%d\\t%d%n",c.key(),x,y,color);
             }
@@ -86,11 +106,22 @@ STUBS = {
 }
 
 
-def trace(repo, jdk, width, height, mouse_x, mouse_y):
+def trace(repo, jdk, width, height, mouse_x, mouse_y, preview=None, state=()):
     with TemporaryDirectory(prefix="gui-maker-") as directory:
         root = Path(directory)
         paths = []
-        for name, body in STUBS.items():
+        stubs = dict(STUBS)
+        if preview is not None:
+            stubs["preview.Runner"] = """
+                public class Runner {
+                    public static void main(String[] args) {
+                        var screen = new CharacterCreationV2(args[4], args[5], args[6], Integer.parseInt(args[7]));
+                        screen.initialize(Integer.parseInt(args[0]), Integer.parseInt(args[1]));
+                        screen.render(new net.minecraft.client.gui.GuiGraphics(), Integer.parseInt(args[2]), Integer.parseInt(args[3]), 0);
+                    }
+                }"""
+            paths.append(preview)
+        for name, body in stubs.items():
             package, short_name = name.rsplit(".", 1)
             path = root / (short_name + ".java")
             path.write_text(f"package {package};\n{body}", encoding="utf-8")
@@ -98,5 +129,5 @@ def trace(repo, jdk, width, height, mouse_x, mouse_y):
         subprocess.run([jdk / "javac", "--release", "17", "-encoding", "UTF-8",
                         "-d", root, *paths, repo / SCREEN, repo / CLASSES], check=True)
         output = subprocess.check_output([jdk / "java", "-cp", root, "preview.Runner",
-                                          *map(str, (width, height, mouse_x, mouse_y))], text=True)
+                                          *map(str, (width, height, mouse_x, mouse_y)), *state], text=True)
         return [line.split("\t") for line in output.splitlines()]
