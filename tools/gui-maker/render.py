@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from zipfile import ZipFile
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops
 
 from primitives import Primitives
 
@@ -184,6 +184,11 @@ def main():
                         layer.alpha_composite(background, (x, y))
                 primitives.composite(canvas, layer)
                 continue
+            if kind == "item_count":
+                label, x, y = values
+                font.draw(layer, label, int(x)+17-font.width(label), int(y)+9, (255,255,255))
+                primitives.composite(canvas, layer)
+                continue
             key, *coords = values
             if key.startswith("$literal:"):
                 label = key[len("$literal:"):]
@@ -223,7 +228,7 @@ def main():
         "preview_state": dict(zip(("tab", "class", "select", "scroll"), state)) if preview else None,
         "preview_java_sha256": hashlib.sha256(preview.read_bytes()).hexdigest() if preview else None,
         "tool_source_sha256": {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest() for name in ("render.py", "trace.py", "primitives.py")},
-        "limitations": ["2D texture preview; no Forge runtime, 3D entity or item model rendering"] if preview else [],
+        "limitations": ["2D skin and flat generated item sprites; no Forge runtime, baked 3D models, enchantment glint or arbitrary item tints"] if preview else [],
     }
     (target / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
