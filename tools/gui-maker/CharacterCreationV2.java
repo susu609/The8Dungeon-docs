@@ -9,6 +9,8 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /** Design fixture for GuiMaker, not installed in the actual mod. */
 public final class CharacterCreationV2 extends Screen {
@@ -91,9 +93,17 @@ public final class CharacterCreationV2 extends Screen {
         g.blit(SKIN,x,y,w*scale,h*scale,u,v,w,h,64,64);
     }
     private void icon(GuiGraphics g,Option o,int x,int y){
-        // Explicit flat item texture, not the baked Minecraft item model.
-        g.blit(new ResourceLocation("minecraft","textures/item/"+o.texture+".png"),x,y,0f,0f,16,16,16,16);
-        if(o.count>1) text(g,Integer.toString(o.count),x+8,y+9,TEXT);
+        // GuiMaker renders the flat item layers referenced by the vanilla model JSON.
+        ItemStack stack = new ItemStack(switch(o.texture) {
+            case "iron_sword" -> Items.IRON_SWORD;
+            case "wooden_sword" -> Items.WOODEN_SWORD;
+            case "bread" -> Items.BREAD;
+            case "torch" -> Items.TORCH;
+            case "leather_chestplate" -> Items.LEATHER_CHESTPLATE;
+            default -> throw new IllegalArgumentException("Unsupported preview item: "+o.texture);
+        },o.count);
+        g.renderItem(stack,x,y);
+        g.renderItemDecorations(font,stack,x,y);
     }
     private void summary(GuiGraphics g){
         panel(g,left,top,side,bottom()-top,BG);
@@ -102,11 +112,11 @@ public final class CharacterCreationV2 extends Screen {
         panel(g,left+7,top+18,side-14,70,0xFF28241D);
         skin(g,px,top+21);
         center(g,characterClass.equals("classless")?"Classless":"Rogue",left+side/2,top+92,GOLD);
-        text(g,"MAX HP  "+stats[2]*4,left+8,top+105,RED);
-        g.fill(left+8,top+115,left+side-8,top+119,0xFF713932);
+        text(g,"MAX HP  "+stats[2]*4,left+8,top+102,RED);
+        g.fill(left+8,top+112,left+side-8,top+115,0xFF713932);
         String[] names={"STR","DEX","CON","INT","SPD","CHA","LCK"};
         for(int i=0;i<7;i++){
-            int y=top+123+i*9;
+            int y=top+118+i*9;
             text(g,names[i],left+8,y,MUTED);
             g.fill(left+32,y+2,left+side-25,y+6,0xFF39342C);
             g.fill(left+32,y+2,left+32+(side-57)*stats[i]/10,y+6,stats[i]>5?GREEN:stats[i]<5?RED:0xFFAB9971);
