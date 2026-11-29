@@ -1,9 +1,10 @@
 """Offline drawing primitives. Unsupported operations fail rather than fabricate assets."""
 import hashlib
 import io
+import json
 import re
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 class Primitives:
     def __init__(self, vanilla, mod_assets):
@@ -53,7 +54,40 @@ class Primitives:
         if x2 > x1 and y2 > y1:
             canvas.alpha_composite(layer.crop((x1, y1, x2, y2)), (x1, y1))
 
+    def item(self, identifier):
+        # This is intentionally limited to generated/handheld vanilla sprites.
+        ns, _, name = identifier.partition(":")
+        if ns != "minecraft" or not re.fullmatch(r"[a-z0-9_]+", name):
+            raise ValueError(f"Unsupported item: {identifier}")
+        model = json.loads(self.vanilla.read("models/item/" + name + ".json"))
+        parent = model.get("parent", "").removeprefix("minecraft:")
+        if parent not in {"item/generated", "item/handheld"} or model.get("overrides") or model.get("elements"):
+            raise ValueError(f"Unsupported baked model: {identifier}")
+        result = Image.new("RGBA", (16,16))
+        textures = model.get("textures", {})
+        if "layer0" not in textures:
+            raise ValueError(f"Missing flat item layer: {identifier}")
+        for i in range(5):
+            key = f"layer{i}"
+            if key not in textures:
+                break
+            tex = textures[key]
+            if tex.startswith("#"):
+                raise ValueError(f"Unsupported texture reference: {tex}")
+            tns, sep, path = tex.partition(":")
+            if not sep:
+                tns, path = "minecraft", tns
+            image = self.texture(tns + ":textures/" + path + ".png").resize((16,16), Image.Resampling.NEAREST)
+            if name == "leather_chestplate" and i == 0:
+                image = ImageChops.multiply(image, Image.new("RGBA", image.size, (160,101,64,255)))
+            result.alpha_composite(image)
+        return result
+
     def draw(self, layer, kind, values):
+        if kind == "item":
+            identifier, x, y = values
+            layer.alpha_composite(self.item(identifier), (int(x), int(y)))
+            return True
         if kind == "fill":
             x1, y1, x2, y2, color = map(int, values)
             x1, x2 = sorted((x1, x2))
