@@ -212,15 +212,18 @@ def main():
             raise ValueError("Unclosed scissor region")
     target = args.output
     target.mkdir(parents=True, exist_ok=True)
-    canvas.resize((args.width*args.scale, args.height*args.scale), Image.Resampling.NEAREST).save(
-        target / ("character-creation-v2.png" if preview else "character-screen.png")
-    )
+    png = target / ("character-creation-v2.png" if preview else "character-screen.png")
+    canvas.resize((args.width*args.scale, args.height*args.scale), Image.Resampling.NEAREST).save(png)
     manifest = {
         "kind": "offline design preview" if preview else "offline preview", "locale": "en_us",
         "screen": "CharacterCreationV2" if preview else "CharacterScreen",
         "logical_size": list(canvas.size), "scale": args.scale, "mouse": args.mouse,
         "time_ms": args.time_ms,
         "commit": subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"], text=True).strip(),
+        "tool_commit": subprocess.check_output(["git", "-C", str(Path(__file__).resolve().parent), "rev-parse", "HEAD"], text=True).strip(),
+        "mod_dirty": bool(subprocess.check_output(["git", "-C", repo, "status", "--porcelain"], text=True).strip()),
+        "tool_dirty": bool(subprocess.check_output(["git", "-C", str(Path(__file__).resolve().parent), "status", "--porcelain"], text=True).strip()),
+        "png": {"file": png.name, "sha256": hashlib.sha256(png.read_bytes()).hexdigest()},
         "source_sha256": source_hashes, "client_sha1": CLIENT_SHA1,
         "vanilla_asset_sha256": assets.sources, "missing_translations": sorted(missing),
         "draw_calls": calls,
