@@ -41,10 +41,34 @@ STUBS = {
             public ResourceLocation(String id) { this(id.contains(":") ? id.split(":",2)[0] : "minecraft", id.contains(":") ? id.split(":",2)[1] : id); }
             @Override public String toString() { return namespace + ":" + path; }
         }""",
+    "net.minecraft.world.item.Item": """
+        public record Item(String id) {}""",
+    "net.minecraft.world.item.Items": """
+        public class Items {
+            public static final Item IRON_SWORD=new Item("minecraft:iron_sword"),
+                WOODEN_SWORD=new Item("minecraft:wooden_sword"), BREAD=new Item("minecraft:bread"),
+                TORCH=new Item("minecraft:torch"), LEATHER_CHESTPLATE=new Item("minecraft:leather_chestplate");
+        }""",
+    "net.minecraft.world.item.ItemStack": """
+        public record ItemStack(Item item, int count) {
+            public ItemStack(Item item) { this(item,1); }
+            public int getCount() { return count; }
+            public Item getItem() { return item; }
+        }""",
     "net.minecraft.client.gui.GuiGraphics": """
         import net.minecraft.network.chat.Component;
         import net.minecraft.resources.ResourceLocation;
+        import net.minecraft.world.item.ItemStack;
         public class GuiGraphics {
+            public void renderItem(ItemStack stack,int x,int y) {
+                System.out.printf("item\\t%s\\t%d\\t%d%n",stack.getItem().id(),x,y);
+            }
+            public void renderItemDecorations(Object font,ItemStack stack,int x,int y) {
+                if(stack.getCount()!=1) System.out.printf("item_count\\t%d\\t%d\\t%d%n",stack.getCount(),x,y);
+            }
+            public void blit(ResourceLocation id,int x,int y,int u,int v,int w,int h) {
+                blit(id,x,y,(float)u,(float)v,w,h,256,256);
+            }
             public void fill(int x1,int y1,int x2,int y2,int color) {
                 System.out.printf("fill\\t%d\\t%d\\t%d\\t%d\\t%d%n",x1,y1,x2,y2,color);
             }
