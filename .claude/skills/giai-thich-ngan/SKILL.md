@@ -13,7 +13,7 @@ Người đọc là người đang học mod. Họ cần **hiểu và tự làm 
 2. **Vì sao** — 1–2 câu chỉ ra *nguyên nhân gốc*, trích đúng dòng mã gây lỗi trong `code`.
 3. **Sửa** — 1 khối mã ngắn nhất thể hiện ý chính (≤ 10 dòng), mỗi dòng quan trọng có chú thích tiếng Việt. Không dán lại cả file.
 4. **Lưu ý** — tối đa 2 gạch đầu dòng: giá trị cần tự chỉnh, thứ chưa kiểm chứng (chưa build, chưa chạy game).
-5. **Commit gợi ý** — 1 dòng.
+5. **Commit gợi ý** — KHÔNG tự đưa ra. Chỉ viết khi người dùng dán đoạn văn bản bắt đầu bằng `Subject: [PATCH] ...` (đầu ra `git format-patch`); khi đó đọc diff trong patch rồi gợi ý 1 dòng commit **bằng tiếng Anh** (Conventional Commits, ví dụ `fix(hud): ...`).
 
 ## Quy tắc
 
@@ -41,4 +41,4 @@ Người đọc là người đang học mod. Họ cần **hiểu và tự làm 
 > - `CAP = 3` ước lượng; đuôi lẹm thì đếm pixel bo góc trong `bars.png`.
 > - Chưa build, chưa thử trong game.
 >
-> Commit: `fix(hud): thanh tài nguyên cắt 2 đuôi, thân lặp UV`
+> *(Không có dòng commit — đợi người dùng dán `Subject: [PATCH] ...`, sau đó gợi ý: `fix(hud): slice bar caps and tile body UV instead of stretching`.)*
