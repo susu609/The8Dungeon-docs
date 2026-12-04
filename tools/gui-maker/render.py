@@ -10,6 +10,8 @@ from zipfile import ZipFile
 
 from PIL import Image, ImageChops
 
+from primitives import Primitives
+
 from trace import CLASSES, SCREEN, trace
 
 CLIENT_SHA1 = "0c3ec587af28e5a785c0b4a7b8a30f9a8f78f838"
@@ -135,7 +137,17 @@ def main():
     parser.add_argument("--scale", type=int, choices=(1, 2, 3, 4), default=2)
     parser.add_argument("--mouse", nargs=2, type=int, default=(-1, -1), metavar=("X", "Y"))
     parser.add_argument("--time-ms", type=int, default=0, help="Clock for scrolling labels")
+    parser.add_argument("--screen", choices=("character", "character-v2"), default="character")
+    parser.add_argument("--tab", choices=("class", "equipment", "traits", "review"), default="class")
+    parser.add_argument("--class", dest="character_class", choices=("classless", "rogue"), default="classless")
+    parser.add_argument("--select", default="", help="Comma-separated equipment and trait ids")
+    parser.add_argument("--scroll", type=int, default=0)
     args = parser.parse_args()
+    preview = Path(__file__).resolve().parent / "CharacterCreationV2.java" if args.screen == "character-v2" else None
+    if preview and (args.width < 480 or args.height < 270):
+        parser.error("V2 requires a logical GUI of at least 480x270")
+    if args.scroll < 0:
+        parser.error("Scroll must be nonnegative")
     if not 320 <= args.width <= 1920 or not 240 <= args.height <= 1080:
         parser.error("Logical GUI dimensions must be within 320×240 and 1920×1080")
     repo = args.mod.resolve()
@@ -145,7 +157,8 @@ def main():
     with args.client.open("rb") as stream:
         if hashlib.file_digest(stream, "sha1").hexdigest() != CLIENT_SHA1:
             parser.error("Expected the official Minecraft Java 1.20.1 client JAR")
-    calls = trace(repo, args.jdk_bin.resolve(), args.width, args.height, *args.mouse)
+    state = (args.tab, args.character_class, args.select, str(args.scroll)) if preview else ()
+    calls = trace(repo, args.jdk_bin.resolve(), args.width, args.height, *args.mouse, preview=preview, state=state)
     canvas = Image.new("RGBA", (args.width, args.height))
     missing = set()
     with ZipFile(args.client) as jar:
@@ -156,40 +169,69 @@ def main():
         widgets = assets.image("gui/widgets.png")
         background = assets.image("gui/options_background.png")
         background = ImageChops.multiply(background, Image.new("RGBA", background.size, (64, 64, 64, 255)))
+        primitives = Primitives(assets, repo / "src/main/resources/assets")
         for kind, *values in calls:
+            if kind in {"scissor", "unscissor"}:
+                primitives.clip_command(kind, values)
+                continue
+            layer = Image.new("RGBA", canvas.size) if primitives.clips else canvas
+            if primitives.draw(layer, kind, values):
+                primitives.composite(canvas, layer)
+                continue
             if kind == "background":
                 for y in range(0, args.height, background.height):
                     for x in range(0, args.width, background.width):
-                        canvas.alpha_composite(background, (x, y))
+                        layer.alpha_composite(background, (x, y))
+                primitives.composite(canvas, layer)
+                continue
+            if kind == "item_count":
+                label, x, y = values
+                font.draw(layer, label, int(x)+17-font.width(label), int(y)+9, (255,255,255))
+                primitives.composite(canvas, layer)
                 continue
             key, *coords = values
-            if key not in strings:
-                missing.add(key)
-            label = strings.get(key, key)
+            if key.startswith("$literal:"):
+                label = key[len("$literal:"):]
+            else:
+                if key not in strings:
+                    missing.add(key)
+                label = strings.get(key, key)
             if kind == "button":
                 x, y, w, h = map(int, coords[:4])
                 hovered, active, focused = (value == "true" for value in coords[4:])
-                button_texture(canvas, widgets, x, y, w, h, active, hovered or focused)
-                button_label(canvas, font, label, x, y, w, h, active, args.time_ms / 1000)
+                button_texture(layer, widgets, x, y, w, h, active, hovered or focused)
+                button_label(layer, font, label, x, y, w, h, active, args.time_ms / 1000)
             elif kind in {"text", "center"}:
                 x, y, color = map(int, coords)
                 rgb = tuple((color >> shift) & 255 for shift in (16, 8, 0))
-                font.draw(canvas, label, x, y, rgb, centered=kind == "center")
+                font.draw(layer, label, x, y, rgb, centered=kind == "center")
             else:
                 raise ValueError(f"Unsupported recorded draw call: {kind}")
+            primitives.composite(canvas, layer)
+        if primitives.clips:
+            raise ValueError("Unclosed scissor region")
     target = args.output
     target.mkdir(parents=True, exist_ok=True)
-    canvas.resize((args.width*args.scale, args.height*args.scale), Image.Resampling.NEAREST).save(
-        target / "character-screen.png"
-    )
+    png = target / ("character-creation-v2.png" if preview else "character-screen.png")
+    canvas.resize((args.width*args.scale, args.height*args.scale), Image.Resampling.NEAREST).save(png)
     manifest = {
-        "kind": "offline preview", "locale": "en_us", "screen": "CharacterScreen",
+        "kind": "offline design preview" if preview else "offline preview", "locale": "en_us",
+        "screen": "CharacterCreationV2" if preview else "CharacterScreen",
         "logical_size": list(canvas.size), "scale": args.scale, "mouse": args.mouse,
         "time_ms": args.time_ms,
         "commit": subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"], text=True).strip(),
+        "tool_commit": subprocess.check_output(["git", "-C", str(Path(__file__).resolve().parent), "rev-parse", "HEAD"], text=True).strip(),
+        "mod_dirty": bool(subprocess.check_output(["git", "-C", repo, "status", "--porcelain"], text=True).strip()),
+        "tool_dirty": bool(subprocess.check_output(["git", "-C", str(Path(__file__).resolve().parent), "status", "--porcelain"], text=True).strip()),
+        "png": {"file": png.name, "sha256": hashlib.sha256(png.read_bytes()).hexdigest()},
         "source_sha256": source_hashes, "client_sha1": CLIENT_SHA1,
         "vanilla_asset_sha256": assets.sources, "missing_translations": sorted(missing),
         "draw_calls": calls,
+        "mod_asset_sha256": primitives.sources,
+        "preview_state": dict(zip(("tab", "class", "select", "scroll"), state)) if preview else None,
+        "preview_java_sha256": hashlib.sha256(preview.read_bytes()).hexdigest() if preview else None,
+        "tool_source_sha256": {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest() for name in ("render.py", "trace.py", "primitives.py")},
+        "limitations": ["2D skin and flat generated item sprites; no Forge runtime, baked 3D models, enchantment glint or arbitrary item tints"] if preview else [],
     }
     (target / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
