@@ -10,6 +10,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from PIL import Image, ImageColor, ImageDraw
+from model import read_model, material
 
 CLIENT_SHA1 = "0c3ec587af28e5a785c0b4a7b8a30f9a8f78f838"
 
@@ -124,6 +125,8 @@ def render(spec, assets):
             if not (0 <= a < size[0] and 0 <= b < size[1]):
                 raise ValueError("Pixel outside target")
             tile.putpixel((a,b), ImageColor.getcolor(layer["color"], "RGBA"))
+        elif op == "material":
+            tile = material(size, layer)
         elif op == "asset":
             source = assets.image(layer["asset"])
             if "crop" in layer:
@@ -160,10 +163,17 @@ def main():
     inspect = commands.add_parser("inspect")
     inspect.add_argument("asset")
     inspect.add_argument("--preview", type=Path)
+    uv = commands.add_parser("uv")
+    uv.add_argument("model", type=Path)
     output = commands.add_parser("render")
+    output.add_argument("--model", type=Path)
+    output.add_argument("--allow-overlap", action="store_true")
     output.add_argument("recipe", type=Path)
     output.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.command == "uv":
+        print(json.dumps(read_model(args.model), indent=2))
+        return
     paths = []
     if args.client:
         with args.client.open("rb") as stream:
@@ -190,7 +200,20 @@ def main():
                 image.resize((image.width*4,image.height*4), Image.Resampling.NEAREST).save(args.preview)
         else:
             raw = args.recipe.read_bytes()
-            image = render(json.loads(raw), assets)
+            spec = json.loads(raw)
+            uv = read_model(args.model) if args.model else None
+            if uv:
+                if uv["overlaps"] and not args.allow_overlap:
+                    raise ValueError("Overlapping UVs; inspect and explicitly allow if intentional")
+                if spec.get("size", uv["size"]) != uv["size"] or "regions" in spec:
+                    raise ValueError("Recipe size must match model and regions must come from model")
+                spec["size"], spec["regions"] = uv["size"], uv["regions"]
+            image = render(spec, assets)
+            if uv:
+                uncovered = [name for name,(x,y,w,h) in uv["regions"].items()
+                             if image.crop((x,y,x+w,y+h)).getchannel("A").getextrema()[0] == 0]
+                if uncovered:
+                    raise ValueError(f"Transparent pixels in UV regions: {uncovered}")
             args.output.mkdir(parents=True, exist_ok=True)
             image.save(args.output / "texture.png")
             scale = max(1, min(8, 1024 // max(image.size)))
@@ -198,7 +221,9 @@ def main():
                 args.output / "preview.png")
             report = {"size": image.size, "mode": image.mode,
                       "recipe_sha256": digest(raw), "pixel_sha256": digest(image.tobytes()),
-                      "asset_sources": assets.used, "preview_scale": scale}
+                      "asset_sources": assets.used, "preview_scale": scale,
+                      "model_sha256": digest(args.model.read_bytes()) if args.model else None,
+                      "uv": uv}
             (args.output / "manifest.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
             print(json.dumps(report, indent=2))
 
