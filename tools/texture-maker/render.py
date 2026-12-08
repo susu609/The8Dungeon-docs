@@ -95,7 +95,23 @@ def rect(values, size):
     return x, y, x + w, y + h
 
 
-def render(spec, assets):
+def orient(tile, face, inverse=False):
+    """Convert atlas to face coordinates (flip endpoints, then clockwise rotation)."""
+    rotation = face.get("rotation", 0)
+    if rotation not in (0, 90, 180, 270):
+        raise ValueError("Face rotation must be a multiple of 90 degrees")
+    if inverse and rotation:
+        tile = tile.rotate(rotation, expand=True)
+    if face.get("flipX"):
+        tile = tile.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    if face.get("flipY"):
+        tile = tile.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    if not inverse and rotation:
+        tile = tile.rotate(-rotation, expand=True)
+    return tile
+
+
+def render(spec, assets, faces=None):
     if spec.get("version") != 1:
         raise ValueError("Expected recipe version 1")
     w, h = integers(spec["size"], 2)
@@ -109,6 +125,16 @@ def render(spec, assets):
         x, y, right, bottom = region
         size = right - x, bottom - y
         tile = image.crop(region)
+        coordinates = layer.get("coordinates", "atlas")
+        if coordinates not in ("atlas", "face"):
+            raise ValueError("Unknown coordinate system")
+        face = None
+        if coordinates == "face":
+            if not faces or name not in faces:
+                raise ValueError("Face coordinates require a model face target")
+            face = faces[name]
+            tile = orient(tile, face)
+            size = tile.size
         draw = ImageDraw.Draw(tile)
         op = layer["op"]
         if op in ("fill", "erase"):
@@ -145,6 +171,8 @@ def render(spec, assets):
             tile.alpha_composite(source, (a,b))
         else:
             raise ValueError(f"Unknown operation: {op}")
+        if face is not None:
+            tile = orient(tile, face, inverse=True)
         image.paste(tile, (x,y))
     return image
 
@@ -208,7 +236,7 @@ def main():
                 if spec.get("size", uv["size"]) != uv["size"] or "regions" in spec:
                     raise ValueError("Recipe size must match model and regions must come from model")
                 spec["size"], spec["regions"] = uv["size"], uv["regions"]
-            image = render(spec, assets)
+            image = render(spec, assets, uv["faces"] if uv else None)
             if uv:
                 uncovered = [name for name,(x,y,w,h) in uv["regions"].items()
                              if image.crop((x,y,x+w,y+h)).getchannel("A").getextrema()[0] == 0]
