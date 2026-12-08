@@ -47,9 +47,9 @@ source asset, and raw pixel SHA-256 hashes.
 6. Copy only the approved output into the mod resource directory.
 
 Missing assets, unsupported operations and out-of-bounds coordinates fail.
-The CLI supports explicit single-atlas cube face UVs in Blockbench models,
+The CLI supports explicit face UVs and integer Java-style box UVs in Blockbench models,
 procedural materials and opaque UV coverage validation. It does not yet
-preview a 3D model or support meshes, multiple atlases, or implicit box UVs. Animated texture
+preview a 3D model or support meshes or multiple atlases. Animated texture
 metadata and Minecraft resource pack runtime behavior are not interpreted.
 
 ## Model-aware rendering
@@ -60,4 +60,8 @@ python tools/texture-maker/render.py --extra /path/to/client-extra.jar render re
 python -m unittest discover -s tools/texture-maker -p 'test_*.py' -v
 ```
 
-Use explicit integer face UVs. Face targets use cube names and Minecraft face names, e.g. body.north. Omit recipe regions when supplying --model. UV overlap is rejected unless --allow-overlap is specified. Flip and rotation are reported for inspection; painting coordinates are atlas-local, not model-facing. Material layers support wood, iron and stone, optional color and seed. Model-aware mode requires all declared face texels to be opaque with respect to zero alpha; intentionally transparent models are not supported in this mode.
+Use explicit integer face UVs or box UVs with integer dimensions and offsets. Face targets use cube names and Minecraft face names, e.g. body.north. Omit recipe regions when supplying --model. UV overlap is rejected unless --allow-overlap is specified. Flip and rotation are reported for inspection; painting coordinates are atlas-local, not model-facing. Material layers support wood, iron and stone, optional color and seed. Model-aware mode requires all declared face texels to be opaque with respect to zero alpha; intentionally transparent models are not supported in this mode.
+
+### Box UV support
+
+Box UV mode is selected by cube `box_uv` or, when absent, model `meta.box_uv`. The parser expands `from`, `to` and `uv_offset` into six Java-style face rectangles. `mirror_uv` swaps east/west regions and reverses U endpoints. Fractional dimensions and zero-thickness cubes are rejected. All overlapping face pairs are reported, including three-way overlaps. Orientation is metadata only; recipe coordinates remain atlas-local. The layout has synthetic regression fixtures; comparison against actual Blockbench exports and visual orientation verification remain outstanding.
