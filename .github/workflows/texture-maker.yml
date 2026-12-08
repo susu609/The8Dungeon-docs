@@ -15,3 +15,39 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install Pillow==11.3.0
       - run: python -m unittest discover -s tools/texture-maker -p 'test_*.py' -v
+      - name: Smoke test official Minecraft 1.20.1 assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          client="$RUNNER_TEMP/minecraft-1.20.1-client.jar"
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 180 \
+            https://piston-data.mojang.com/v1/objects/0c3ec587af28e5a785c0b4a7b8a30f9a8f78f838/client.jar \
+            --output "$client"
+          python tools/texture-maker/render.py --client "$client" list --filter minecraft:block/oak_planks.png
+          python tools/texture-maker/render.py --client "$client" inspect minecraft:block/oak_planks.png
+          python tools/texture-maker/render.py --client "$client" render tools/texture-maker/examples/wood.json --output "$RUNNER_TEMP/texture-smoke"
+          python - "$client" "$RUNNER_TEMP/texture-smoke" <<'PY'
+          import hashlib
+          import io
+          import json
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+          from PIL import Image
+
+          client, output = Path(sys.argv[1]), Path(sys.argv[2])
+          entry = "assets/minecraft/textures/block/oak_planks.png"
+          with ZipFile(client) as archive:
+              data = archive.read(entry)
+          with Image.open(io.BytesIO(data)) as source:
+              source = source.convert("RGBA")
+          with Image.open(output / "texture.png") as texture:
+              assert texture.mode == "RGBA" and texture.size == (16, 16)
+              assert texture.getpixel((0, 0)) == source.getpixel((0, 0))
+              assert texture.getpixel((1, 0)) == (105, 109, 102, 255)
+              assert texture.getpixel((9, 4)) == (66, 50, 34, 255)
+              manifest = json.loads((output / "manifest.json").read_text())
+              assert manifest["pixel_sha256"] == hashlib.sha256(texture.tobytes()).hexdigest()
+          assert manifest["asset_sources"]["minecraft:block/oak_planks.png"]["sha256"] == hashlib.sha256(data).hexdigest()
+          print("Official client texture smoke test passed")
+          PY
