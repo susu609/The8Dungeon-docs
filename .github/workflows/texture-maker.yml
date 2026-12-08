@@ -1,0 +1,17 @@
+name: Texture Maker
+on:
+  push:
+    paths:
+      - 'tools/texture-maker/**'
+      - '.github/workflows/texture-maker.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install Pillow==11.3.0
+      - run: python -m unittest discover -s tools/texture-maker -p 'test_*.py' -v
