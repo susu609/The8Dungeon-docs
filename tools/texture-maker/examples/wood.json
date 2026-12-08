@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "size": [
+    16,
+    16
+  ],
+  "regions": {
+    "body.front": [
+      0,
+      0,
+      16,
+      16
+    ]
+  },
+  "layers": [
+    {
+      "target": "body.front",
+      "op": "asset",
+      "asset": "minecraft:block/oak_planks.png"
+    },
+    {
+      "target": "body.front",
+      "op": "fill",
+      "rect": [
+        1,
+        0,
+        2,
+        16
+      ],
+      "color": "#696d66"
+    },
+    {
+      "target": "body.front",
+      "op": "line",
+      "points": [
+        [
+          9,
+          4
+        ],
+        [
+          9,
+          8
+        ],
+        [
+          11,
+          8
+        ],
+        [
+          11,
+          12
+        ]
+      ],
+      "color": "#423222"
+    }
+  ]
+}
