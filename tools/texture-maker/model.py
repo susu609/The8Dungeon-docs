@@ -9,6 +9,33 @@ from PIL import Image, ImageColor
 FACES = ("north", "east", "south", "west", "up", "down")
 
 
+def box_faces(element):
+    """Expand integer Java-style box UVs into atlas face rectangles."""
+    origin, end = element["from"], element["to"]
+    offset = element["uv_offset"]
+    values = [*origin, *end, *offset]
+    if len(origin) != 3 or len(end) != 3 or len(offset) != 2 or any(
+        type(v) not in (int, float) or not math.isfinite(v) for v in values
+    ):
+        raise ValueError("Invalid box UV geometry")
+    dimensions = [b-a for a,b in zip(origin,end)]
+    if any(v <= 0 or v != int(v) for v in dimensions) or any(v != int(v) for v in offset):
+        raise ValueError("Box UV requires positive integer dimensions and integer offsets")
+    w,h,d = map(int,dimensions)
+    u,v = map(int,offset)
+    a,b,c,e,f = u,u+d,u+d+w,u+2*d+w,u+2*d+2*w
+    top,mid,bottom = v,v+d,v+d+h
+    uv = {
+        "west":[a,mid,b,bottom], "north":[b,mid,c,bottom],
+        "east":[c,mid,e,bottom], "south":[e,mid,f,bottom],
+        "up":[b,top,c,mid], "down":[c,mid,c+w,top],
+    }
+    if element.get("mirror_uv",False):
+        uv["east"],uv["west"] = uv["west"],uv["east"]
+        uv = {name:[U,y,x,V] for name,(x,y,U,V) in uv.items()}
+    return {name:{"uv":coords,"texture":0} for name,coords in uv.items()}
+
+
 def read_model(path):
     model = json.loads(Path(path).read_text(encoding="utf-8"))
     size = [model["resolution"][k] for k in ("width", "height")]
@@ -17,12 +44,14 @@ def read_model(path):
     if len(model.get("textures", [])) > 1:
         raise ValueError("Multiple texture atlases are unsupported")
     regions, faces, occupied = {}, {}, {}
-    overlaps = []
+    overlaps = set()
     for element in model["elements"]:
         if element.get("type", "cube") != "cube":
             raise ValueError("Only cube elements are supported")
         name = element["name"]
-        for face, data in element.get("faces", {}).items():
+        use_box = element.get("box_uv", model.get("meta", {}).get("box_uv", False))
+        face_data = box_faces(element) if use_box else element.get("faces", {})
+        for face, data in face_data.items():
             if face not in FACES or data.get("texture") is None:
                 continue
             uv = data["uv"]
@@ -40,15 +69,13 @@ def read_model(path):
             faces[key] = {"flipX": u>U, "flipY": v>V, "rotation": data.get("rotation", 0)}
             for j in range(y,y+h):
                 for i in range(x,x+w):
-                    if (i,j) in occupied:
-                        pair = sorted([occupied[i,j],key])
-                        if pair not in overlaps:
-                            overlaps.append(pair)
-                    else:
-                        occupied[i,j] = key
+                    previous = occupied.setdefault((i,j), [])
+                    for other in previous:
+                        overlaps.add(tuple(sorted((other,key))))
+                    previous.append(key)
     if not regions:
-        raise ValueError("No explicit textured cube faces found; export face UVs first")
-    return {"size":size,"regions":regions,"faces":faces,"overlaps":overlaps}
+        raise ValueError("No textured cube faces found")
+    return {"size":size,"regions":regions,"faces":faces,"overlaps":[list(pair) for pair in sorted(overlaps)]}
 
 
 def material(size, layer):
