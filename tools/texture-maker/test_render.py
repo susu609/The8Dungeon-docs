@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from PIL import Image
 from model import read_model, material
-from render import Assets, render
+from render import Assets, render, orient
 
 
 class TextureTests(unittest.TestCase):
@@ -78,6 +78,36 @@ class TextureTests(unittest.TestCase):
             path.write_text(json.dumps(model))
             self.assertEqual(read_model(path)["overlaps"],[
                 ["a.north","b.north"],["a.north","c.north"],["b.north","c.north"]])
+
+    def test_face_coordinates(self):
+        for rotation in (0,90,180,270):
+            for flip_x in (False,True):
+                for flip_y in (False,True):
+                    with self.subTest(rotation=rotation, flip_x=flip_x, flip_y=flip_y):
+                        face = {"rotation":rotation,"flipX":flip_x,"flipY":flip_y}
+                        # Independent coordinate mapping for a 3x2 atlas rectangle.
+                        expected = {}
+                        for y in range(2):
+                            for x in range(3):
+                                a = 2-x if flip_x else x
+                                b = 1-y if flip_y else y
+                                point = {0:(a,b),90:(1-b,a),180:(2-a,1-b),270:(b,2-a)}[rotation]
+                                expected[point] = (x+1,y+1)
+                        layers = [{"target":"body.north","op":"fill","color":"black"}]
+                        for i,point in enumerate(expected):
+                            layers.append({"target":"body.north","coordinates":"face",
+                                           "op":"pixel","at":list(point),"color":f"#{i+1:02x}0000"})
+                        spec = {"version":1,"size":[5,4],"regions":{"body.north":[1,1,3,2]},"layers":layers}
+                        image = render(spec,None,{"body.north":face})
+                        for i,point in enumerate(expected):
+                            self.assertEqual(image.getpixel(expected[point]),(i+1,0,0,255))
+                        self.assertEqual(image.getpixel((0,0)),(0,0,0,0))
+
+    def test_face_coordinates_require_model(self):
+        spec = {"version":1,"size":[2,2],"layers":[
+            {"op":"pixel","at":[0,0],"color":"red","coordinates":"face"}]}
+        with self.assertRaises(ValueError):
+            render(spec,None)
 
     def test_bounds(self):
         with self.assertRaises(ValueError):
