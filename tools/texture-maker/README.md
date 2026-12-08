@@ -47,6 +47,17 @@ source asset, and raw pixel SHA-256 hashes.
 6. Copy only the approved output into the mod resource directory.
 
 Missing assets, unsupported operations and out-of-bounds coordinates fail.
-This initial CLI does not parse Blockbench automatically, generate procedural
-materials, preview a 3D model, or validate full UV coverage. Animated texture
+The CLI supports explicit single-atlas cube face UVs in Blockbench models,
+procedural materials and opaque UV coverage validation. It does not yet
+preview a 3D model or support meshes, multiple atlases, or implicit box UVs. Animated texture
 metadata and Minecraft resource pack runtime behavior are not interpreted.
+
+## Model-aware rendering
+
+```bash
+python tools/texture-maker/render.py uv model.bbmodel
+python tools/texture-maker/render.py --extra /path/to/client-extra.jar render recipe.json --model model.bbmodel --output /tmp/the8-texture
+python -m unittest discover -s tools/texture-maker -p 'test_*.py' -v
+```
+
+Use explicit integer face UVs. Face targets use cube names and Minecraft face names, e.g. body.north. Omit recipe regions when supplying --model. UV overlap is rejected unless --allow-overlap is specified. Flip and rotation are reported for inspection; painting coordinates are atlas-local, not model-facing. Material layers support wood, iron and stone, optional color and seed. Model-aware mode requires all declared face texels to be opaque with respect to zero alpha; intentionally transparent models are not supported in this mode.
