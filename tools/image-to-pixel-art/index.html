@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The8Dungeon — Image to Pixel Art</title>
+<style>
+:root{color-scheme:dark;--bg:#181b1e;--panel:#202428;--surface:#282d32;--border:#3b4248;--text:#f1f1ec;--muted:#a4aeb4;--accent:#b6d28c;--accent-dark:#23321d}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--text);min-height:100vh}
+main{max-width:900px;margin:0 auto;padding:36px 20px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px}
+h1{font-size:25px;line-height:1.2;letter-spacing:-.6px;margin:0 0 7px}p{margin:0;color:var(--muted);font-size:13px}
+.controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:18px}
+label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:12px}
+select,input[type=number],button{font:inherit;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);height:38px;padding:0 12px}
+select,input[type=number]{min-width:105px;font-size:14px}
+button{font-weight:600;font-size:14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--accent);color:#192516;border-color:var(--accent);margin-left:auto}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.panel{border:1px solid var(--border);border-radius:12px;background:var(--panel);padding:14px;min-width:0}
+.panel-header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+h2{font-size:14px;font-weight:650;margin:0}
+.meta{font-size:12px;color:var(--muted);white-space:nowrap}
+.checker{background-color:#464b50;background-image:conic-gradient(#555b60 25%,#464b50 0 50%,#555b60 0 75%,#464b50 0);background-size:20px 20px}
+.stage{border-radius:6px;aspect-ratio:1;position:relative;overflow:hidden;display:grid;place-items:center;isolation:isolate}
+#drop{border:1px dashed #69747b;cursor:pointer}
+#drop:focus-visible,#drop.drag{outline:2px solid var(--accent);outline-offset:2px}
+#source{width:100%;height:100%;object-fit:contain;display:none;position:absolute;inset:0}
+#empty{z-index:2;text-align:center;padding:16px;background:rgba(28,32,35,.9);border-radius:8px;border:1px solid var(--border);font-size:14px;line-height:1.5}
+#empty small{color:var(--muted);display:block}
+#result{display:none;image-rendering:pixelated;width:100%;height:100%;object-fit:contain}
+#result-empty{font-size:13px;color:#c1c7c9;text-shadow:0 1px 2px #222}
+.palette{display:flex;flex-wrap:wrap;gap:5px;min-height:24px;margin-top:12px;align-items:center}
+.swatch{border-radius:4px;width:24px;height:24px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+.bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+#status{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#status.error{color:#f0a4a4}
+#actual{width:auto;height:auto;image-rendering:pixelated;flex:none;border:1px solid var(--border);box-sizing:content-box}
+@media(max-width:620px){main{padding:24px 14px} .panels{grid-template-columns:1fr} .primary{margin-left:0} header{margin-bottom:20px} .controls{gap:10px} select,input[type=number]{min-width:92px}.stage{max-height:360px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Image to Pixel Art</h1><p>The8Dungeon · Chuyển ảnh thành texture Minecraft, offline.</p></div></header>
+<section class="controls" aria-label="Thiết lập texture">
+<button id="choose" type="button">Mở ảnh</button>
+<input id="file" type="file" accept="image/*" hidden>
+<label>Kích thước<select id="size"><option>8</option><option selected>16</option><option>24</option><option>32</option><option>48</option><option>64</option></select></label>
+<label>Tối đa màu<input id="limit" type="number" min="2" max="16" value="16" step="1"></label>
+<button class="primary" id="download" disabled type="button">Tải PNG</button>
+</section>
+<div class="panels">
+<section class="panel">
+<div class="panel-header"><h2>Ảnh gốc</h2><span class="meta" id="original-meta">Chưa có ảnh</span></div>
+<div id="drop" class="stage checker" role="button" tabindex="0" aria-label="Chọn hoặc thả ảnh">
+<img id="source" alt="Ảnh gốc">
+<div id="empty">Thả ảnh vào đây<small>hoặc nhấn để mở · Ctrl+V để dán ảnh</small></div>
+</div>
+</section>
+<section class="panel">
+<div class="panel-header"><h2>Pixel Art</h2><span class="meta" id="output-meta">16 × 16</span></div>
+<div class="stage checker">
+<canvas id="result" width="16" height="16" aria-label="Bản xem trước pixel art"></canvas>
+<span id="result-empty">Kết quả xuất hiện tại đây</span>
+</div>
+<div id="palette" class="palette" aria-label="Bảng màu"></div>
+<div class="bottom"><span id="status" aria-live="polite">Nearest Neighbor · RGBA</span><canvas id="actual" width="16" height="16" aria-label="Kích thước thật" title="Kích thước thật" hidden></canvas></div>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const input=$('file'), source=$('source'), result=$('result'), actual=$('actual');
+let image=null, base='relic', readSequence=0, sourceUrl=null;
+const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+const key=(r,g,b)=>(r<<16)|(g<<8)|b;
+const rgb=v=>[(v>>16)&255,(v>>8)&255,v&255];
+const dist=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+
+// Weighted median-cut followed by a few deterministic centroid refinements.
+// All training samples are visible pixels AFTER resize; alpha is independent.
+function paletteFor(samples, maxColors) {
+  if(samples.length<=maxColors) return samples.map(x=>x.c);
+  const weight=box=>box.reduce((a,x)=>a+x.n,0);
+  const ranges=box=>[0,1,2].map(i=>Math.max(...box.map(x=>x.c[i]))-Math.min(...box.map(x=>x.c[i])));
+  let boxes=[samples];
+  while(boxes.length<maxColors) {
+    let index=-1,best=-1,axis=0;
+    for(let i=0;i<boxes.length;i++){
+      if(boxes[i].length<2)continue;
+      const r=ranges(boxes[i]), dim=r.indexOf(Math.max(...r)), score=r[dim]*Math.sqrt(weight(boxes[i]));
+      if(score>best){best=score;index=i;axis=dim}
+    }
+    if(index<0)break;
+    const points=boxes[index].slice().sort((a,b)=>a.c[axis]-b.c[axis]||a.k-b.k);
+    let sum=0,cut=1,total=weight(points);
+    for(let j=0;j<points.length-1;j++){sum+=points[j].n;cut=j+1;if(sum>=total/2)break}
+    boxes.splice(index,1,points.slice(0,cut),points.slice(cut));
+  }
+  function mean(box){
+    const sum=[0,0,0];let w=0;
+    for(const p of box){w+=p.n;for(let c=0;c<3;c++)sum[c]+=p.c[c]*p.n}
+    return sum.map(x=>Math.round(x/w))
+  }
+  let palette=boxes.map(mean);
+  for(let pass=0;pass<5;pass++){
+    const buckets=palette.map(()=>[]);
+    for(const p of samples)buckets[nearest(p.c,palette)].push(p);
+    palette=buckets.map((b,i)=>b.length?mean(b):palette[i]);
+  }
+  return [...new Map(palette.map(c=>[key(...c),c])).values()];
+}
+function nearest(c,palette) {
+  let idx=0,min=Infinity;
+  for(let i=0;i<palette.length;i++){const d=dist(c,palette[i]);if(d<min){min=d;idx=i}}
+  return idx;
+}
+function convertPixels(data, maxColors){
+  const hist=new Map();
+  // Minecraft-oriented default: remove almost-transparent edge pixels and
+  // make remaining pixels fully opaque. Transparent pixels never use palette slots.
+  for(let i=0;i<data.length;i+=4){
+    if(data[i+3]<128){data[i]=data[i+1]=data[i+2]=data[i+3]=0;continue}
+    data[i+3]=255;
+    const k=key(data[i],data[i+1],data[i+2]);hist.set(k,(hist.get(k)||0)+1);
+  }
+  const samples=Array.from(hist,([k,n])=>({k,n,c:rgb(k)})).sort((a,b)=>a.k-b.k);
+  if(!samples.length)return [];
+  const palette=paletteFor(samples,maxColors);
+  const used=new Map();
+  for(let i=0;i<data.length;i+=4){
+    if(!data[i+3])continue;
+    const c=palette[nearest([data[i],data[i+1],data[i+2]],palette)];
+    data[i]=c[0];data[i+1]=c[1];data[i+2]=c[2];
+    const k=key(...c);used.set(k,(used.get(k)||0)+1)
+  }
+  return Array.from(used,([k,n])=>({n,hex:'#'+k.toString(16).padStart(6,'0')})).sort((a,b)=>b.n-a.n||a.hex.localeCompare(b.hex));
+}
+function convert(){
+  if(!image)return;
+  const size=Number($('size').value);
+  const raw=Number($('limit').value);
+  const maxColors=clamp(Number.isFinite(raw)&&raw>0?Math.round(raw):16,2,16);
+  result.width=result.height=actual.width=actual.height=size;
+  const ctx=result.getContext('2d',{willReadFrequently:true});
+  ctx.imageSmoothingEnabled=false;
+  // Aspect-ratio preserving centered fit. Each destination texel uses nearest source sample.
+  const ratio=Math.min(size/image.naturalWidth,size/image.naturalHeight);
+  const dw=Math.max(1,Math.round(image.naturalWidth*ratio)),dh=Math.max(1,Math.round(image.naturalHeight*ratio));
+  ctx.clearRect(0,0,size,size);
+  ctx.drawImage(image,Math.floor((size-dw)/2),Math.floor((size-dh)/2),dw,dh);
+  const pixels=ctx.getImageData(0,0,size,size);
+  const palette=convertPixels(pixels.data,maxColors);
+  ctx.putImageData(pixels,0,0);
+  actual.getContext('2d').putImageData(pixels,0,0);
+  actual.hidden=false;
+  result.style.display='block';$('result-empty').hidden=true;
+  $('output-meta').textContent=size+' × '+size+' · '+palette.length+' màu';
+  $('palette').replaceChildren(...palette.map(p=>{
+    const el=document.createElement('span');el.className='swatch';el.style.background=p.hex;el.title=p.hex+' · '+p.n+' pixel';el.setAttribute('aria-label',el.title);return el
+  }));
+  $('status').classList.remove('error');
+  $('status').textContent=palette.length?'Nearest Neighbor · Alpha 0/255':'Ảnh không có pixel đủ đậm để hiển thị.';
+  $('download').disabled=false;
+}
+function load(file){
+  if(!file)return;
+  if(!file.type.startsWith('image/')&&!/\.(png|jpe?g|webp|bmp|gif|svg|avif)$/i.test(file.name)){
+    $('status').textContent='Vui lòng chọn một tệp hình ảnh.';$('status').classList.add('error');return
+  }
+  const request=++readSequence, url=URL.createObjectURL(file), next=new Image();
+  next.onload=()=>{
+    if(request!==readSequence){URL.revokeObjectURL(url);return}
+    if(sourceUrl)URL.revokeObjectURL(sourceUrl);
+    sourceUrl=url;image=next;
+    base=(file.name||'texture').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_')||'texture';
+    source.src=url;source.style.display='block';$('empty').hidden=true;
+    $('original-meta').textContent=next.naturalWidth+' × '+next.naturalHeight;
+    try{convert()}catch(e){$('status').textContent='Không thể đọc dữ liệu pixel của ảnh này.';$('status').classList.add('error');$('download').disabled=true}
+  };
+  next.onerror=()=>{URL.revokeObjectURL(url);if(request===readSequence){$('status').textContent='Không thể mở ảnh. Hãy thử PNG hoặc WebP.';$('status').classList.add('error')}};
+  next.src=url;
+}
+$('choose').addEventListener('click',()=>input.click());
+$('drop').addEventListener('click',()=>input.click());
+$('drop').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();input.click()}});
+input.addEventListener('change',()=>{const f=input.files[0];input.value='';load(f)});
+$('size').addEventListener('change',convert);
+$('limit').addEventListener('input',convert);
+$('limit').addEventListener('change',()=>{$('limit').value=clamp(Math.round(Number($('limit').value)||16),2,16);convert()});
+document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();$('drop').classList.add('drag')}});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('drag')});
+document.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('drag');load(e.dataTransfer.files[0])});
+document.addEventListener('paste',e=>{const f=[...e.clipboardData.items].find(x=>x.type.startsWith('image/'))?.getAsFile();if(f){e.preventDefault();load(f)}});
+$('download').addEventListener('click',()=>{
+  if(!image)return;
+  result.toBlob(blob=>{
+    if(!blob)return;
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=base+'_'+result.width+'x'+result.height+'.png';
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  },'image/png');
+});
+</script>
+</body>
+</html>
